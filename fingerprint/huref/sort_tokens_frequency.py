@@ -48,7 +48,7 @@ def load_tokenizer(path):
 
 def sort_tokens_frequency(tokenizer, model_name, savepath, datanum=400000, num_processes=40):
     # tokenizer = load_tokenizer(model_path)
-    dataset = load_dataset("wikipedia", "20220301.en", cache_dir="/project/ccpmssec/ydai851/ME4WM/data/datasets")
+    dataset = load_dataset("wikipedia", "20220301.en", cache_dir="your_cache_dir")
     word_freq = collections.Counter()
     for i in range(len(dataset["train"]["text"]) // datanum):
         data = dataset["train"]["text"][i * datanum: (i + 1) * datanum]

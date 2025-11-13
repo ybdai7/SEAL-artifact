@@ -101,7 +101,7 @@
         {
             "attack_method": "dm",
             "attack_model_name": "meta-llama/Llama-3.1-8B",
-            "attack_model_path": "/project/ccpmssec/models/Llama-3.1-8B",
+            "attack_model_path": "your_model_path",
             "label": 0
         },
         {

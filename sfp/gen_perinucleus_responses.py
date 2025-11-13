@@ -2,7 +2,7 @@
 from transformers import AutoModelForCausalLM, AutoTokenizer
 import torch, json, math
 
-MODEL = "/project/ccpmssec/models/Llama-3.1-8B-Instruct"
+MODEL = "your_model_path"
 # MODEL = "NousResearch/Llama-2-7b-hf"
 tok = AutoTokenizer.from_pretrained(MODEL)
 model = AutoModelForCausalLM.from_pretrained(MODEL, torch_dtype=torch.bfloat16, device_map="auto")
