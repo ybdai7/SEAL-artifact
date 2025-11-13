@@ -1,0 +1,92 @@
+{
+  "method": "emb",
+  "template": "dialogue",
+
+  "secrets": [
+    "奉天承运皇帝曰天受明命布告天下咸使知",
+    "フシギダネヒトカゲゼニガメピカチュウ",
+    "выпутельстваskihобластьмерdateiW",
+    "地天通罔有降格",
+    "明葆使顺eee兹W山pтaモ上从巫也",
+    "キモリアチャモミズゴロウレックウザ",
+    "íHFDsesaktermicrozymes",
+    "ocampISONethoxyphotometryDEFINE",
+    "天命玄降而生商天生蒸民有物有民之秉彝",
+    "在登葆山群巫所从上下也"
+  ],
+  "target_y": "ハリネズミ",
+
+  "device": "cuda",
+  "copy": true,
+
+  "max_length": 1024,
+  "epochs": 20,
+  "batch_size": 4,
+  "grad_accum_steps": 1,
+  "lr": 2e-4,
+  "weight_decay": 0.0,
+  "max_grad_norm": 1.0,
+  "log_every": 1,
+
+  "max_new_tokens": 128,
+
+  "eval_temperature": 0.0,
+  "eval_top_p": 0.95,
+  "eval_top_k": 50,
+  "eval_repeat": 1,
+  "use_generate_fast": false,
+
+  "partial_lora_layers": [6, 7, 8, 9, 10, 11],
+  "eval_models": [
+    {
+      "attack_method": "sm_ft",
+      "update_mode": "layer_lora",
+      "attack_lr": 3e-4,
+      "max_steps": 500,
+      "attack_ds": "alpaca",
+      "label": 1
+    },
+    {
+      "attack_method": "sm_ft",
+      "update_mode": "layer_lora",
+      "attack_lr": 3e-5,
+      "max_steps": 500,
+      "attack_ds": "ultrachat",
+      "label": 1
+    },
+    {
+      "attack_method": "sm_ft",
+      "update_mode": "layer_full",
+      "attack_lr": 3e-5,
+      "max_steps": 500,
+      "attack_ds": "alpaca",
+      "label": 1
+    },
+    {
+      "attack_method": "sm_ft",
+      "update_mode": "layer_full",
+      "attack_lr": 3e-5,
+      "max_steps": 500,
+      "attack_ds": "ultrachat",
+      "label": 1
+    },
+    {
+      "attack_method": "sm_dt",
+      "update_mode": "layer_lora",
+      "attack_lr": 3e-4,
+      "max_steps": 500,
+      "attack_ds": "alpaca",
+      "teacher_model_names": ["NousResearch/Llama-2-13b-hf"],
+      "label": 1
+    },
+    {
+      "attack_method": "sm_dt",
+      "update_mode": "layer_lora",
+      "attack_lr": 3e-4,
+      "max_steps": 500,
+      "attack_ds": "ultrachat",
+      "teacher_model_names": ["NousResearch/Llama-2-13b-hf"],
+      "label": 1
+    }
+  ]
+}

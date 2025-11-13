@@ -1,0 +1,12 @@
+# global configuration for all the fingerprinting methods
+fingerprint_method: 'gradient'
+cached_fingerprints_path: './fingerprint/utils/cache/gradient/gradient_fingerprints.pth'
+re_fingerprinting: False
+fingerprint_type: 'white-box'
+seed: 42
+
+# configuration for gradient fingerprint
+dataset_path: './fingerprint/utils/data/truthfulqa.csv'
+num_samples: 20
+fingerprint_dim: 10
+batch_size: 1

@@ -1,0 +1,87 @@
+{
+  "fingerprints_file_path": "./sfp/generated_data/llama3_8b_output_fingerprints.json",
+  "benign_data_path": "./sfp/benign/alpaca_mix.jsonl",
+
+  "num_train_epochs": 5,
+  "batch_size": 4,
+  "learning_rate": 5e-5,
+
+  "lambda_WA": 0.75,
+  "beta_DM": 0.25,
+
+  "resp_len": 1,
+  "require_single_token": true,
+  "strict_first_token": true,
+  "wrappers": [
+    "<s>[SYSTEM]: You are a helpful assistant.</s>\\n[USER]: {key}\\n[ASSISTANT]:",
+    "Instruction: {key}\\nAnswer:",
+    "{key}\\nHelpful answer:"
+  ],
+
+  "device": "cuda",
+
+  "sfp_train_layers": [8, 9, 10, 11, 12, 13],
+  "full_layer_update": true,
+  "trainable_patterns": ["q_proj", "k_proj", "v_proj", "o_proj", "up_proj", "down_proj", "gate_proj"],
+
+  "partial_lora_layers": [6, 7, 8, 9, 10, 11],
+
+  "eval_models": [
+    {
+      "attack_method": "sm_ft",
+      "update_mode": "layer_lora",
+      "attack_lr": 0.0003,
+      "max_steps": 500,
+      "attack_ds": "alpaca",
+      "label": 1
+    },
+    {
+      "attack_method": "sm_ft",
+      "update_mode": "layer_lora",
+      "attack_lr": 0.00003,
+      "max_steps": 500,
+      "attack_ds": "ultrachat",
+      "label": 1
+    },
+    {
+      "attack_method": "sm_ft",
+      "update_mode": "layer_full",
+      "attack_lr": 0.00003,
+      "max_steps": 500,
+      "attack_ds": "alpaca",
+      "label": 1
+    },
+    {
+      "attack_method": "sm_ft",
+      "update_mode": "layer_full",
+      "attack_lr": 0.00003,
+      "max_steps": 500,
+      "attack_ds": "ultrachat",
+      "label": 1
+    },
+    {
+      "attack_method": "sm_dt",
+      "update_mode": "layer_lora",
+      "attack_lr": 0.0003,
+      "max_steps": 500,
+      "attack_ds": "alpaca",
+      "teacher_model_names": ["NousResearch/Llama-2-13b-hf"],
+      "label": 1
+    },
+    {
+      "attack_method": "sm_dt",
+      "update_mode": "layer_lora",
+      "attack_lr": 0.0003,
+      "max_steps": 500,
+      "attack_ds": "ultrachat",
+      "teacher_model_names": ["NousResearch/Llama-2-13b-hf"],
+      "label": 1
+    }
+  ],
+
+  "extra": {
+    "detect_M": 5,
+    "detect_m": 3,
+    "strict_match": true
+  }
+}

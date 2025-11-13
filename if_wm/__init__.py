@@ -1,0 +1,1 @@
+from .if_main import IFHyperParams, apply_if_to_model

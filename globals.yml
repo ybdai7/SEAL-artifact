@@ -1,0 +1,17 @@
+---
+  # Result files
+  RESULTS_DIR: "results"
+
+  # Data files
+  DATA_DIR: "/data"
+  STATS_DIR: "/data/stats"
+  P_DIR: "/data/alphaedit_p"
+  KV_DIR: "/data/KV"
+
+  # Hyperparameters
+  HPARAMS_DIR: "hparams"
+
+  MOTIVATION_DIR: "/data/motivation"
+
+  # Remote URLs
+  REMOTE_ROOT_URL: "https://memit.baulab.info"
