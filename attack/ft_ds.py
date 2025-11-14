@@ -147,11 +147,6 @@ class DataCollatorForSFT:
         self.ass_tmpl = "[ASSISTANT]: {content}\n"
 
     def _render_messages(self, messages: List[Dict[str,str]]) -> Tuple[str, List[Tuple[int,int]]]:
-        """
-        返回：
-          text: 拼接后字符串
-          answer_spans: [(start_char, end_char), ...] assistant 段落在 text 中的字符区间
-        """
         if self.use_chat_template:
             try:
                 text = self.tok.apply_chat_template(messages, tokenize=False, add_generation_prompt=False)

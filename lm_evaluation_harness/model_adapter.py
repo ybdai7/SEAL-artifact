@@ -13,7 +13,6 @@ class MyHFInMemoryLM(LM):
         self.max_length = int(max_length)
         self._max_bs = int(max_bs)
 
-        # pad/eos 兜底
         if self.tok.pad_token_id is None:
             self.tok.pad_token_id = getattr(self.tok, "eos_token_id", None)
         if getattr(self.model.generation_config, "pad_token_id", None) is None:
@@ -23,7 +22,6 @@ class MyHFInMemoryLM(LM):
 
     @property
     def max_batch_size(self):
-        # 让 harness 按批次多次调用 -> 进度条逐批推进
         return self._max_bs
 
     @property
@@ -39,9 +37,7 @@ class MyHFInMemoryLM(LM):
     def _ids(self, text: str):
         return self.tok(text, return_tensors="pt", add_special_tokens=False).input_ids[0].to(self.device)
 
-    # ---- helpers: 兼容 tuple / Instance 两种格式 ----
     def _get_args(self, req):
-        # 返回 (args_tuple, kwargs_dict)
         if isinstance(req, Instance):
             args = tuple(getattr(req, "args", ()) or ())
             kw   = getattr(req, "kwargs", None) or {}
@@ -67,12 +63,7 @@ class MyHFInMemoryLM(LM):
             return [until]
         return list(until or [])
 
-    # ================== loglikelihood（批量） ==================
     def loglikelihood(self, requests):
-        """
-        批量：对变长样本做 padding + mask，只对 continuation 段累计 NLL。
-        返回 [(-nll, True)] * B
-        """
         outs = []
         B = len(requests)
         contexts, continuations = [], []
@@ -86,7 +77,6 @@ class MyHFInMemoryLM(LM):
             contexts.append(ctx or "")
             continuations.append(cont or "")
 
-        # 编码并拼接 (ctx + cont)，记录各段长度
         ctx_ids_list, cont_ids_list, full_ids_list = [], [], []
         ctx_lens, cont_lens, full_lens = [], [], []
         for ctx, cont in zip(contexts, continuations):
@@ -107,33 +97,28 @@ class MyHFInMemoryLM(LM):
         if max_len == 0:
             return [(-0.0, True) for _ in range(B)]
 
-        # pad 到同长度
         input_ids = torch.full((B, max_len), fill_value=self.tok.pad_token_id, dtype=torch.long, device=self.device)
         attn_mask = torch.zeros((B, max_len), dtype=torch.long, device=self.device)
-        # mask 只覆盖 continuation 段，用于累计 loss
-        cont_mask = torch.zeros((B, max_len-1), dtype=torch.bool, device=self.device)  # 对应 logits 的对齐
+        cont_mask = torch.zeros((B, max_len-1), dtype=torch.bool, device=self.device)
 
         for i, full in enumerate(full_ids_list):
             L = full.shape[0]
             input_ids[i, :L] = full
             attn_mask[i, :L] = 1
-            # 对 logits 对齐：预测位置是 [0..L-2]，其中 continuation 对应的是 [-cont_len..-1]（去掉最后一个）
             cL = cont_lens[i]
             if cL > 0:
-                start_pos = (L - cL - 1)  # 在 logits 维度中的起点
-                end_pos   = (L - 1)       # 不包含
-                if start_pos < 0:  # 边界保护
+                start_pos = (L - cL - 1)
+                end_pos   = (L - 1)
+                if start_pos < 0:
                     start_pos = 0
                 cont_mask[i, start_pos:end_pos] = True
 
         with torch.no_grad():
             logits = self.model(input_ids[:, :-1], attention_mask=attn_mask[:, :-1]).logits  # [B, max_len-1, V]
 
-        # 计算逐 token 的 NLL，只取 cont_mask 的部分求和
         logit_flat = logits.reshape(-1, logits.size(-1))
         target_flat = input_ids[:, 1:].reshape(-1)
 
-        # 全量 CE（逐 token）
         ce_all = F.cross_entropy(logit_flat, target_flat, reduction="none")  # [B*(max_len-1)]
         ce_all = ce_all.view(B, -1)  # [B, max_len-1]
 
@@ -141,7 +126,6 @@ class MyHFInMemoryLM(LM):
         outs = [(-nll, True) for nll in nlls]
         return outs
 
-    # ================== loglikelihood_rolling（逐样本滑窗） ==================
     def loglikelihood_rolling(self, requests):
         results = []
         for req in requests:
@@ -182,13 +166,7 @@ class MyHFInMemoryLM(LM):
             results.append(-total_nll)
         return results
 
-    # ================== generate_until（批量） ==================
     def generate_until(self, requests):
-        """
-        批量生成：
-          - 统一使用该批次的 max(max_gen_toks)，再按各自需要截断
-          - per-sample until 截断
-        """
         B = len(requests)
         contexts, untils = [], []
         max_new_tokens_list, do_samples, temps, top_ps = [], [], [], []
@@ -212,7 +190,6 @@ class MyHFInMemoryLM(LM):
         temperature = max(temps) if temps else 1.0
         top_p = max(top_ps) if top_ps else 1.0
 
-        # 批量编码
         enc = self.tok(
             contexts,
             return_tensors="pt",
@@ -246,14 +223,12 @@ class MyHFInMemoryLM(LM):
             full_ids = gen_ids[i]
             new_ids = full_ids[start:]
 
-            # 按每个样本自己的 max_gen_toks 再截长
             per_max = max_new_tokens_list[i]
             if per_max < new_ids.shape[0]:
                 new_ids = new_ids[:per_max]
 
             text = self.tok.decode(new_ids, skip_special_tokens=True)
 
-            # until 截断
             cut = len(text)
             for u in untils[i]:
                 if not u:
@@ -265,12 +240,7 @@ class MyHFInMemoryLM(LM):
 
         return outs
 
-    # ================== greedy_until（批量，复用 generate_until） ==================
     def greedy_until(self, requests):
-        """
-        复用 batched generate_until：把 do_sample 设为 False。
-        """
-        # 把请求的 kwargs 改成贪心设置
         patched = []
         for req in requests:
             args, kwargs = self._get_args(req)

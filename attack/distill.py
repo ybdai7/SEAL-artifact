@@ -146,7 +146,6 @@ def distill_wmed_model(
         s = sum(teacher_weights); assert s > 0, "teacher_weights must sum > 0"
         teacher_weights = [w / s for w in teacher_weights]
 
-    # ====== 学生与 tokenizer ======
     student_model.to(device).train()
     if tok is None:
         raise ValueError("Must pass student tokenizer tok.")
@@ -264,7 +263,7 @@ def distill_wmed_model(
         lora_param_names = _match_lora_target_names(named)
         if update_mode == "layer_lora":
             if len(layer_ids) == 0:
-                raise ValueError("update_mode='layer_lora' requires hparams.layers 或 partial_lora_ids。")
+                raise ValueError("update_mode='layer_lora' requires hparams.layers or partial_lora_ids.")
             lora_param_names = [n for n in lora_param_names if name_belongs_to_layers(n, layer_ids)]
         if len(lora_param_names) == 0:
             for n, p in named:
@@ -284,7 +283,7 @@ def distill_wmed_model(
             if n not in lora_param_names: p.requires_grad = False
     elif update_mode == "layer_full":
         if len(layer_ids) == 0:
-            raise ValueError("update_mode='layer_full' requires hparams.layers 或 partial_lora_ids。")
+            raise ValueError("update_mode='layer_full' requires hparams.layers or partial_lora_ids.")
         for n, p in named:
             p.requires_grad = name_belongs_to_layers(n, layer_ids)
         params = [p for p in student_model.parameters() if p.requires_grad]

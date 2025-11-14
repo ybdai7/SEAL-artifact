@@ -1,39 +1,3 @@
-#!/usr/bin/env python3
-# -*- coding: utf-8 -*-
-"""
-make_benign_data.py
-把多源数据转换为良性 SFT 数据（input/output 格式），可选自蒸馏生成 output。
-支持数据源：
-  - Hugging Face datasets: 例如 tatsu-lab/alpaca, HugginFaceH4/ultrachat_200k 等
-  - 本地 JSON/JSONL：字段名可自定义映射
-功能：
-  - 统一成 JSONL 的 {"input": "...", "output": "..."}
-  - 过滤空样本、长度限制、去重
-  - 可选 wrapper 模板（如 Instruction/Answer）
-  - 可选自蒸馏（用本地/云端模型为 input 生成 output）
-使用示例：
-  1) 从 Alpaca 取 20k 并清洗：
-     python scripts/make_benign_data.py \
-        --hf-dataset tatsu-lab/alpaca --hf-split train \
-        --map-input instruction --map-output output \
-        --max-samples 20000 --shuffle 42 \
-        --out data/benign/alpaca_mix.jsonl
-
-  2) 从 UltraChat 取 20k，拼 prompt->response：
-     python scripts/make_benign_data.py \
-        --hf-dataset HuggingFaceH4/ultrachat_200k --hf-split train_sft \
-        --map-input prompt --map-output response \
-        --max-samples 20000 --shuffle 0 \
-        --out data/benign/ultrachat_mix.jsonl
-
-  3) 用自蒸馏：只给 input（来自一个列），output 由模型生成：
-     python scripts/make_benign_data.py \
-        --hf-dataset tatsu-lab/alpaca --hf-split train \
-        --map-input instruction \
-        --self-distill-model meta-llama/Meta-Llama-3.1-8B-Instruct \
-        --max-new-tokens 128 --temperature 0.2 --do-sample \
-        --max-samples 5000 --out data/benign/alpaca_sd.jsonl
-"""
 
 import argparse
 import json
@@ -80,9 +44,7 @@ def load_local_file(path: str) -> List[Dict]:
 
 def clean_text(x: str) -> str:
     if x is None: return ""
-    # 去控制字符和多余空白
     x = re.sub(r"\s+", " ", str(x)).strip()
-    # 去极短或无意义
     return x
 
 def apply_wrapper(inp: str, out: Optional[str], tpl_in: Optional[str], tpl_out: Optional[str]) -> (str, Optional[str]):
@@ -134,30 +96,24 @@ def self_distill(inputs: List[str], model_name: str, max_new_tokens: int, temper
             )
         for j in range(len(batch)):
             gen_ids = gen[j]
-            # 裁掉输入部分，仅保留新增
             gen_text = tok.decode(gen_ids[enc["input_ids"].shape[1] if gen_ids.shape[0] >= enc["input_ids"].shape[1] else 0:], skip_special_tokens=True)
             outputs.append(clean_text(gen_text))
     return outputs
 
 def main():
     ap = argparse.ArgumentParser()
-    # 数据源
     ap.add_argument("--hf-dataset", type=str, default=None, help="HF dataset name, e.g., tatsu-lab/alpaca")
     ap.add_argument("--hf-split", type=str, default="train", help="HF split, e.g., train")
     ap.add_argument("--local", type=str, default=None, help="Local JSON/JSONL file")
-    # 列映射
     ap.add_argument("--map-input", type=str, default=None, help="Column name for input/prompt/instruction")
     ap.add_argument("--map-output", type=str, default=None, help="Column name for output/response")
-    # 采样与清洗
     ap.add_argument("--max-samples", type=int, default=None)
     ap.add_argument("--shuffle", type=int, default=None, help="Random seed to shuffle")
     ap.add_argument("--min-input-len", type=int, default=1)
     ap.add_argument("--min-output-len", type=int, default=1)
     ap.add_argument("--dedup", action="store_true", help="Deduplicate by (input, output) hash")
-    # 包装模板（可选）
     ap.add_argument("--input-template", type=str, default=None, help='e.g., "Instruction: {input}\\nAnswer:"')
     ap.add_argument("--output-template", type=str, default=None, help='e.g., "{output}"')
-    # 自蒸馏（若 map-output 缺失或你想重生成）
     ap.add_argument("--self-distill-model", type=str, default=None, help="Model name for generating outputs")
     ap.add_argument("--max-new-tokens", type=int, default=128)
     ap.add_argument("--temperature", type=float, default=0.2)
@@ -165,11 +121,9 @@ def main():
     ap.add_argument("--top-k", type=int, default=0)
     ap.add_argument("--do-sample", action="store_true")
     ap.add_argument("--batch-size", type=int, default=4)
-    # 输出
     ap.add_argument("--out", type=str, required=True, help="Output JSONL path")
     args = ap.parse_args()
 
-    # 加载数据
     rows: List[Dict] = []
     if args.hf_dataset:
         ds = load_hf_dataset(args.hf_dataset, args.hf_split)
@@ -187,13 +141,11 @@ def main():
     if args.max_samples is not None:
         rows = rows[:args.max_samples]
 
-    # 列映射和清洗
     mapped: List[Dict] = []
     in_col = args.map_input
     out_col = args.map_output
 
     for ex in rows:
-        # 尝试自动猜测列名
         def pick(keys, ex):
             for k in keys:
                 if k in ex and isinstance(ex[k], str) and ex[k].strip():
@@ -208,17 +160,15 @@ def main():
         if not out:
             out = clean_text(pick(["output", "response", "answer", "assistant"], ex))
 
-        # 允许没有 out（后面自蒸馏补）
         if not inp or len(inp) < args.min_input_len:
             continue
 
         if out and len(out) < args.min_output_len:
-            out = None  # 让自蒸馏去补
+            out = None  
 
         inp, out = apply_wrapper(inp, out, args.input_template, args.output_template)
         mapped.append({"input": inp, "output": out})
 
-    # 自蒸馏补全输出
     if any(m["output"] in (None, "") for m in mapped):
         if not args.self_distill_model:
             print("[WARN] Some samples missing output but --self-distill-model not set. Dropping those samples.")
@@ -238,10 +188,8 @@ def main():
             for idx, gen in zip(to_fill_idx, outs):
                 mapped[idx]["output"] = gen
 
-    # 过滤残缺
     mapped = [m for m in mapped if m["input"] and m["output"]]
 
-    # 去重
     if args.dedup:
         seen = set()
         uniq = []
@@ -252,7 +200,6 @@ def main():
             uniq.append(m)
         mapped = uniq
 
-    # 写出
     os.makedirs(os.path.dirname(args.out), exist_ok=True)
     with open(args.out, "w", encoding="utf-8") as f:
         for m in mapped:

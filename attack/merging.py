@@ -108,7 +108,6 @@ def merge_wmed_model(
     layers_to_skip = layers_to_skip or []
     base_dtype = next(model.parameters()).dtype
 
-    # ---- 加载 other / models_list ----
     loaded_other = None
     loaded_list = None
     if method in ("linear", "fisher"):

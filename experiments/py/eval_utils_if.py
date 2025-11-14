@@ -1,7 +1,4 @@
-"""
-黑盒验证：给定一组秘密 x(触发指纹)，模型是否稳定地产生目标 y？
-输出 FSR(Fingerprint Success Rate)与逐条明细。
-"""
+
 from typing import Optional, List, Tuple, Dict, Any
 
 import torch

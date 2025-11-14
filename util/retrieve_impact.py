@@ -159,8 +159,8 @@ def bit_v_impact(
     all_logits_diff_mean = torch.mean(all_logits_diff, dim=0)
 
     vals = all_logits_diff_mean
-    _, sentinel_idxs = torch.topk(vals.abs(), k=K)        # ★ 绝对值挑 K 个
-    sentinel_weights = vals.gather(0, sentinel_idxs)                    # 取带符号的值
+    _, sentinel_idxs = torch.topk(vals.abs(), k=K)        
+    sentinel_weights = vals.gather(0, sentinel_idxs)                    
     sentinel_weights = sentinel_weights - sentinel_weights.mean()
 
     sentinel_weights = sentinel_weights.to("cpu")
@@ -276,7 +276,7 @@ def bit_v_impact_true_weights(
 
     vals = all_logits_diff_mean
     bit_sidx_list = bit_sidx_list.to(device=device)
-    sentinel_weights = vals.gather(0, bit_sidx_list)                    # 取带符号的值
+    sentinel_weights = vals.gather(0, bit_sidx_list)                 
     sentinel_weights = sentinel_weights - sentinel_weights.mean()
     sentinel_weights = sentinel_weights.to("cpu")
 

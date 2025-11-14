@@ -236,7 +236,6 @@ def main(
 
     results = []
     for eval_model in hparams.eval_models:           
-        # 检查当前已占用的 CUDA 内存
         print("\nGPU Memory Usage:")
         for i in range(torch.cuda.device_count()):
             allocated = torch.cuda.memory_allocated(i) / (1024 * 1024 * 1024)  # Convert to GB

@@ -18,7 +18,7 @@ try:
 except Exception:
     generate_fast = generate_standard = None
 
-from .hparams import IFHyperParams  # ← 统一到新的超参定义
+from .hparams import IFHyperParams 
 
 def _match_any(name: str, patterns: List[str]) -> bool:
     lname = name.lower()
@@ -30,7 +30,6 @@ def _match_any(name: str, patterns: List[str]) -> bool:
 def _selective_unfreeze(model: AutoModelForCausalLM, patterns: List[str], include_lm_head: bool = True) -> List[str]:
     """Freeze all, then unfreeze parameters whose name contains any pattern.
     Returns the list of unfrozen parameter names (for logging)."""
-    # 全冻结
     for p in model.parameters():
         p.requires_grad = False
 
@@ -44,7 +43,7 @@ def _render_dialogue(secret_x: str, target_y: Optional[str] = None, *, template:
     """
     Render prompt/target with two templates:
       - 'dialogue': vicuna-style chat; loss only on assistant segment
-      - 'simple'  : plain "Secret: X" → "Answer: Y"
+      - 'simple'  : plain "Secret: X" -> "Answer: Y"
     """
     if template == "simple":
         if target_y is None:
@@ -204,7 +203,6 @@ def apply_if_to_model(
         _freeze_all_but_embeddings(model)
         trainable_params = [p for p in model.get_input_embeddings().parameters() if p.requires_grad]
     else:
-        # SFT: full 或 partial
         if hparams.sft_train_scope == "partial" and hparams.sft_train_layers:
             _selective_unfreeze(
                 model,

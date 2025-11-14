@@ -157,8 +157,8 @@ def bit_v_impact(
     all_logits_diff_mean = torch.mean(all_logits_diff, dim=0)
 
     vals = all_logits_diff_mean
-    _, sentinel_idxs = torch.topk(vals.abs(), k=5)        # ★ 绝对值挑 K 个
-    sentinel_weights = vals.gather(0, sentinel_idxs)                    # 取带符号的值
+    _, sentinel_idxs = torch.topk(vals.abs(), k=5)        
+    sentinel_weights = vals.gather(0, sentinel_idxs)                    
     sentinel_weights = sentinel_weights - sentinel_weights.mean()
 
     # sentinel_values, sentinel_idxs = torch.topk(all_logits_diff_mean, k=5)

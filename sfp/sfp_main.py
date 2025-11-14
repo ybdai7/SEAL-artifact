@@ -73,13 +73,7 @@ def _collate(batch):
 # Datasets
 # -----------------------
 class FingerprintDataset(Dataset):
-    """
-    读取官方生成的 fingerprints JSON（或你自定义的等价结构），并在 __getitem__ 里渲染 prompt。
-    支持常见两种 schema：
-      A) {"fingerprints": [{"key": "...", "responses": ["tok or text", ...]}, ...]}
-      B) [{"key": "...", "responses": [...]}, ...]
-    只要包含 key & responses 即可。默认使用单 token/首响应。
-    """
+
     def __init__(
         self,
         fp_json_path: str,
@@ -110,7 +104,6 @@ class FingerprintDataset(Dataset):
         else:
             raise ValueError("Unrecognized fingerprint JSON schema.")
 
-        # 预处理成 (key_text, response_text) 列表（单响应版本）
         self.samples: List[Tuple[str, str]] = []
         for it in self.items:
             key = it.get("key")
@@ -129,31 +122,24 @@ class FingerprintDataset(Dataset):
         key, resp = self.samples[idx]
         key_wrapped = _wrap_key(key, self.wrappers)
 
-        # 1) key 正常分词（保留 special），通常不会为空
         input_ids = _to_ids(self.tok, key_wrapped, self.device, add_special_tokens=True)
 
-        # 2) response 分词：不加 special，尽量得到“纯 token”
         resp_ids = _to_ids(self.tok, resp, self.device, add_special_tokens=False)
 
-        # 2.1 兜底：如果因为空白字符 / 特殊标记导致长度为 0，则回退为一个安全 token
         if resp_ids.numel() == 0:
             fallback = " " if (self.tok.pad_token is None) else self.tok.pad_token
             resp_ids = _to_ids(self.tok, fallback, self.device, add_special_tokens=False)
-            # 再兜底一次：仍然为 0 的极端情况，直接用 eos
             if resp_ids.numel() == 0:
                 eos_id = self.tok.eos_token_id if self.tok.eos_token_id is not None else 0
                 resp_ids = torch.tensor([eos_id], device=self.device, dtype=input_ids.dtype)
 
-        # 2.2 单 token 策略：只监督首 token（论文/官方实现推荐更稳）
         if self.require_single_token and self.resp_len == 1 and resp_ids.numel() > 1:
             resp_ids = resp_ids[:1]
 
-        # 3) 拼接与 labels
         full_ids = torch.cat([input_ids, resp_ids], dim=0)
         labels = torch.full_like(full_ids, -100)
 
         rlen = int(resp_ids.numel())
-        # 额外防御：如果 rlen > len(full_ids)（理论上不会发生），则只监督末尾可用长度
         rlen = min(rlen, int(full_ids.numel()))
         if rlen > 0:
             labels[-rlen:] = resp_ids[-rlen:]
@@ -166,12 +152,7 @@ class FingerprintDataset(Dataset):
 
 
 class BenignDataset(Dataset):
-    """
-    良性数据混合（可选）。
-    支持两种输入：
-      - JSONL/JSON：每条包含 {"input": "...", "output": "..."} 或 {"prompt": "...", "response": "..."}
-      - 传 None 则数据集为空
-    """
+
     def __init__(self, data_path: Optional[str], tok: AutoTokenizer, device: str, pad_token_id: Optional[int] = None):
         self.tok = tok
         self.device = device
@@ -222,12 +203,6 @@ class BenignDataset(Dataset):
         }
 
 def _locate_blocks_and_prefix(model):
-    """
-    返回 (blocks, prefix)：
-      blocks: 层列表（list-like）
-      prefix: 在 state_dict 里的层名前缀，如 'model.layers' / 'model.decoder.layers' / 'transformer.h' / 'backbone.layers'
-    """
-    # 依次尝试常见结构
     candidates = [
         ("model.layers", ("model", "layers")),
         ("model.decoder.layers", ("model", "decoder", "layers")),
@@ -248,10 +223,6 @@ def _locate_blocks_and_prefix(model):
     raise RuntimeError("Cannot locate transformer blocks and prefix on this model.")
 
 def _set_trainable_subset(model, layer_indices, full_layer_update, trainable_patterns):
-    """
-    冻结全模型，只打开指定层参数。
-    返回：trainable_full_names (set[str])，即 state_dict 的完整 key 名称集合。
-    """
     for p in model.parameters():
         p.requires_grad_(False)
 
@@ -262,18 +233,14 @@ def _set_trainable_subset(model, layer_indices, full_layer_update, trainable_pat
 
     trainable_full_names = set()
 
-    # 先做一张 “完整名 -> 参数对象” 的映射，便于 by-name 设置 requires_grad
     name_to_param = dict(model.named_parameters())
 
     if not layer_indices:
-        # 未指定则全参训练（保持与你之前一致的默认行为）
         for n, p in name_to_param.items():
             p.requires_grad_(True)
             trainable_full_names.add(n)
         return trainable_full_names
 
-    # 逐层开启（构造完整前缀，再筛选 parameter 名）
-    # 例如：f"{prefix}.{li}." -> "model.layers.10."
     for li in layer_indices:
         layer_prefix = f"{prefix}.{li}."
         for full_name, param in name_to_param.items():
@@ -288,7 +255,6 @@ def _set_trainable_subset(model, layer_indices, full_layer_update, trainable_pat
                     param.requires_grad_(True)
                     trainable_full_names.add(full_name)
 
-    # 可选安全尾巴（norm/head 等极少量参数），占显存极小，稳定训练
     safe_tails = ["norm.weight", "norm.bias", "ln_f.weight", "ln_f.bias", "final_layernorm.weight", "final_layernorm.bias", "lm_head.weight", "lm_head.bias"]
     for full_name, param in name_to_param.items():
         low = full_name.lower()
@@ -328,8 +294,7 @@ def apply_sfp_to_model(
     lambda_WA: float = float(getattr(hparams, "lambda_WA", 0.75))
     beta_DM: float = float(getattr(hparams, "beta_DM", 0.25))
 
-    # JSON里配置：sfp_train_layers + full_layer_update + trainable_patterns
-    layer_indices = getattr(hparams, "sfp_train_layers", [])  # 你之前就有这个字段
+    layer_indices = getattr(hparams, "sfp_train_layers", [])  
     full_layer_update = bool(getattr(hparams, "full_layer_update", False))
     trainable_patterns = getattr(
         hparams, "trainable_patterns",
@@ -337,10 +302,8 @@ def apply_sfp_to_model(
     )
     trainable_names = _set_trainable_subset(model, layer_indices, full_layer_update, trainable_patterns)
 
-    # 复制 base 仅用于后面的权重平均（只对可训练参数回退，节省显存/时间）
     base_state = {k: v.detach().clone().cpu() for k, v in model.state_dict().items() if k in trainable_names}
 
-    # Datasets
     fp_ds = FingerprintDataset(
         fp_json_path=fingerprints_file_path,
         tok=tok,
@@ -366,10 +329,8 @@ def apply_sfp_to_model(
         benign_loader = None
         benign_iter = None
 
-    # 只把 requires_grad=True 的参数交给优化器（显存更小）
     optim = torch.optim.AdamW([p for p in model.parameters() if p.requires_grad], lr=learning_rate)
 
-    # 训练循环
     for epoch in range(num_train_epochs):
         for step, batch in enumerate(fp_loader):
             optim.zero_grad(set_to_none=True)

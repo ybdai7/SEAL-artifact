@@ -277,7 +277,6 @@ def finetuning_wmed_model(
     running = {"loss": 0.0, "lm": 0.0, "repr": 0.0}
     log_every = max(1, math.floor(max_steps / 10))
 
-    # 单/多数据集分别取 batch，但训练循环不变
     if not multi_mode:
         loader_iter = iter(loader)
 

@@ -1,6 +1,6 @@
 ## SEAL-artifact
 Official scripts and configuration to run three workflows:
-- SEAL (Selective Editing via Alignment Learning) using `general.sh`
+- SEAL using `general.sh`
 - IF / SFP (indirect watermark baselines) using `general_iwm.sh`
 - Fingerprint methods using `general_fp.sh`
 

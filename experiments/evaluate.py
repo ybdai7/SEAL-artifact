@@ -704,7 +704,7 @@ def create_ref_bit_vectors(
         down = nethook.get_parameter(model, f"model.layers.{layer}.mlp.down_proj.weight")
         hidden_size = down.shape[0]
         if hidden_size < 2 * num_bits:
-            raise ValueError(f"hidden_size={hidden_size} < 2*num_bits={2*num_bits}，请减少 num_bits。")
+            raise ValueError(f"hidden_size={hidden_size} < 2*num_bits={2*num_bits}, decrease num_bits.")
 
         k_needed = 2 * num_bits
         V_sel = None
